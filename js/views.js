@@ -83,6 +83,7 @@ export function today({ go }) {
       p(`Drang ausgehalten: ${urgesThisWeek(st)} mal diese Woche`),
     ),
     card(h2('Nächster Check-in'), p(nextText, 'soft'), next ? btn('Jetzt machen', () => go(next.to), 'ghost') : null),
+    trackerCard(st, go),
     btn('Ich spüre gerade einen Drang', () => go('urge'), 'urge big'),
     h('div', { class: 'row2' }, btn(mDone ? 'Morgen ✓' : 'Morgen', () => go('morning'), 'ghost'), btn(eDone ? 'Abend ✓' : 'Abend', () => go('evening'), 'ghost')),
     setupItems.length && !st.setupDismissed
@@ -92,6 +93,19 @@ export function today({ go }) {
           h('button', { class: 'link soft', type: 'button', onclick: () => update((x) => (x.setupDismissed = true)) }, 'Ausblenden'),
         )
       : null,
+  );
+}
+
+function trackerCard(st, go) {
+  const t = st.settings.tracker;
+  return card(
+    h2('Bewusstseins-Tracker'),
+    p(t.enabled ? `An: alle ${t.intervalMin} Minuten von ${t.from} bis ${t.to} Uhr${t.maxPerDay > 0 ? `, höchstens ${t.maxPerDay} am Tag` : ''}.` : 'Aus. Wenn du ihn anschaltest, fragt dich dein Handy regelmäßig: Woran denkst du gerade?', 'soft'),
+    btn(t.enabled ? 'Ausschalten' : 'Einschalten', () => {
+      update((s) => (s.settings.tracker.enabled = !s.settings.tracker.enabled));
+      syncSoon();
+    }, 'ghost'),
+    h('button', { class: 'link', type: 'button', onclick: () => go('settings') }, '› Takt und Zeiten ändern'),
   );
 }
 
@@ -538,6 +552,11 @@ export function settings({ go, rerender }) {
     eveningPool: field('Spät abends', { value: s.eveningPool.join('\n'), multiline: true, rows: 5 }),
     riskPool: field('Risikotag', { value: s.riskPool.join('\n'), multiline: true, rows: 4 }),
     weeklyPool: field('Sonntag', { value: s.weeklyPool.join('\n'), multiline: true, rows: 3 }),
+    trInterval: field('Minutentakt', { value: String(s.tracker.intervalMin), type: 'number' }),
+    trFrom: field('Von (Uhr)', { value: s.tracker.from }),
+    trTo: field('Bis (Uhr)', { value: s.tracker.to }),
+    trMax: field('Höchstens pro Tag (0 = bis zum Ende des Zeitfensters)', { value: String(s.tracker.maxPerDay), type: 'number' }),
+    trText: field('Nachrichten (eine pro Zeile, wechseln sich ab)', { value: s.tracker.texts.join('\n'), multiline: true, rows: 3 }),
     pushUrl: field('Server-Adresse', { value: st.push.url, placeholder: 'https://…supabase.co/functions/v1/kompass' }),
     pushToken: field('Token', { value: st.push.token, type: 'password' }),
     apiKey: field('Anthropic-API-Key', { value: st.agent.apiKey, type: 'password', placeholder: 'sk-ant-…' }),
@@ -552,7 +571,9 @@ export function settings({ go, rerender }) {
   const save = () => {
     const ok = /^\d{1,2}[:.]\d{2}$/;
     const times = ['morningTime', 'planTime', 'eveningTime', 'riskTime', 'weeklyTime'];
-    if (!times.every((t) => ok.test(F[t].input.value.trim()))) return say('Uhrzeiten bitte als HH:MM eingeben, z. B. 07:00.', true);
+    if (![...times.map((t) => F[t].input.value), F.trFrom.input.value, F.trTo.input.value].every((t) => ok.test(t.trim()))) return say('Uhrzeiten bitte als HH:MM eingeben, z. B. 07:00.', true);
+    const interval = Math.round(Number(F.trInterval.input.value));
+    if (!(interval >= 1 && interval <= 720)) return say('Der Minutentakt muss zwischen 1 und 720 liegen.', true);
     update((x) => {
       const v = (k) => F[k].input.value;
       Object.assign(x.settings, {
@@ -568,6 +589,13 @@ export function settings({ go, rerender }) {
         weeklyPool: lines(v('weeklyPool')),
       });
       times.forEach((t) => (x.settings[t] = v(t).trim().replace('.', ':')));
+      Object.assign(x.settings.tracker, {
+        intervalMin: interval,
+        from: v('trFrom').trim().replace('.', ':'),
+        to: v('trTo').trim().replace('.', ':'),
+        maxPerDay: Math.max(0, Math.round(Number(v('trMax')) || 0)),
+        texts: lines(v('trText')),
+      });
       x.push.url = v('pushUrl').trim();
       x.push.token = v('pushToken').trim();
       x.agent.apiKey = v('apiKey').trim();
@@ -645,6 +673,15 @@ export function settings({ go, rerender }) {
       F.eveningPool,
       F.riskPool,
       F.weeklyPool,
+    ),
+    card(
+      h2('Bewusstseins-Tracker'),
+      p('Regelmäßige Nachricht, die dich zum Beobachten deiner Gedanken erinnert. Ein- und ausschalten kannst du ihn auf der Seite „Heute“. Er zählt nicht zu den 3 festen Nachrichten pro Tag.', 'soft'),
+      F.trInterval,
+      F.trFrom,
+      F.trTo,
+      F.trMax,
+      F.trText,
     ),
     card(h2('Push-Server'), F.pushUrl, F.pushToken, pushBox),
     card(h2('Wochengespräch'), F.apiKey, F.model),

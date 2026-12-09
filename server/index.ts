@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
 
   if (msg.action === 'sync') {
     if (!msg.subscription) return json({ error: 'Abo fehlt' }, 400);
-    const items = (msg.items ?? []).slice(0, 120).filter((i) => i?.fire_at && typeof i.body === 'string');
+    const items = (msg.items ?? []).slice(0, 400).filter((i) => i?.fire_at && typeof i.body === 'string');
     await sb.from('kompass_subscription').upsert({ id: 1, subscription: msg.subscription, updated_at: new Date().toISOString() });
     await sb.from('kompass_queue').delete().eq('sent', false);
     if (items.length) await sb.from('kompass_queue').insert(items.map((i) => ({ fire_at: i.fire_at, body: i.body.slice(0, 200) })));

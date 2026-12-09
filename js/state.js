@@ -53,6 +53,8 @@ export const DEFAULT_SETTINGS = {
   ],
   weeklyPool: ['Dein Wochengespräch wartet. Etwa 5 Minuten.', 'Zeit für den Wochenrückblick.'],
   timerEndText: 'Die Zeit ist um. Wie stark ist es jetzt?',
+  // Bewusstseins-Tracker: regelmäßige Nachricht "Woran denkst du gerade?"
+  tracker: { enabled: false, intervalMin: 15, from: '08:00', to: '20:00', maxPerDay: 0, texts: ['Woran denkst du gerade?'] },
 };
 
 const KEY = 'kompass.web.v1';
@@ -85,7 +87,7 @@ export function load() {
       state = {
         ...f,
         ...p,
-        settings: { ...f.settings, ...p.settings },
+        settings: { ...f.settings, ...p.settings, tracker: { ...f.settings.tracker, ...(p.settings?.tracker || {}) } },
         agent: { ...f.agent, ...p.agent },
         push: { ...f.push, ...p.push },
       };

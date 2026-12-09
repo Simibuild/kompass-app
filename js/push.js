@@ -35,9 +35,31 @@ export function buildSchedule(st = get(), now = new Date()) {
     if (!(isToday && st.evening[key])) items.push({ at: atTime(day, s.eveningTime), body: pick(s.eveningPool, dn, 2) });
     if (isToday && st.morning[key]?.risk) items.push({ at: atTime(day, s.riskTime), body: pick(s.riskPool, dn, 3) });
   }
+  items.push(...trackerItems(s.tracker, now));
   if (st.urgeTimer && st.urgeTimer.endAt > Date.now() + 5000)
     items.push({ at: new Date(st.urgeTimer.endAt), body: s.timerEndText });
   return items.filter((i) => i.at.getTime() > Date.now() + 5000).map((i) => ({ fire_at: i.at.toISOString(), body: i.body }));
+}
+
+/** Zeitpunkte des Bewusstseins-Trackers für heute und die nächsten 2 Tage (wird bei jedem App-Start erneuert). */
+export function trackerItems(t, now = new Date()) {
+  if (!t || !t.enabled) return [];
+  const step = Math.max(1, Math.round(Number(t.intervalMin) || 15));
+  const texts = (t.texts || []).map((x) => x.trim()).filter(Boolean);
+  const text = (i) => (texts.length ? texts[i % texts.length] : 'Woran denkst du gerade?');
+  const out = [];
+  for (let d = 0; d < 3; d++) {
+    const day = addDays(now, d);
+    const start = atTime(day, t.from);
+    const end = atTime(day, t.to);
+    let n = 0;
+    for (let at = new Date(start); at <= end; at = new Date(at.getTime() + step * 60000)) {
+      if (t.maxPerDay > 0 && n >= t.maxPerDay) break;
+      n++;
+      out.push({ at, body: text(out.length) });
+    }
+  }
+  return out.slice(0, 250);
 }
 
 export const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
