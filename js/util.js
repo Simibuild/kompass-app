@@ -53,3 +53,11 @@ export const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'F
 export const weekdayIndex = (d) => (d.getDay() + 6) % 7;
 export const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
 export const fmt1 = (n) => (n == null ? '–' : (Math.round(n * 10) / 10).toString().replace('.', ','));
+
+// replaceChildren soll leere Einträge (null, false) ignorieren und Listen auflösen,
+// statt "null" oder "[object ...]" als Text anzuzeigen.
+const origReplace = Element.prototype.replaceChildren;
+Element.prototype.replaceChildren = function (...kids) {
+  const flat = kids.flat(Infinity).filter((k) => k != null && k !== false);
+  return origReplace.apply(this, flat.map((k) => (k.nodeType ? k : document.createTextNode(String(k)))));
+};
