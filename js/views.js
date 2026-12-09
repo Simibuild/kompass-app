@@ -27,85 +27,64 @@ export function today({ go }) {
   const mDone = !!st.morning[k];
   const eDone = !!st.evening[k];
   const now = new Date();
+  const t = s.tracker;
 
   const open = [
-    { label: 'Morgen-Check-in', time: s.morningTime, done: mDone, to: 'morning' },
-    { label: 'Abend-Check-in', time: s.eveningTime, done: eDone, to: 'evening' },
+    { label: 'Morgen-Check-in', time: s.morningTime, done: mDone },
+    { label: 'Abend-Check-in', time: s.eveningTime, done: eDone },
   ].filter((x) => !x.done);
   const next = open[0];
-  const nextText = next
-    ? atTime(now, next.time) <= now
-      ? `${next.label}: jetzt fällig`
-      : `${next.label} um ${next.time}`
-    : `Alles erledigt. Morgen früh um ${s.morningTime}.`;
+  const nextText = next ? (atTime(now, next.time) <= now ? `${next.label} ist fällig` : `${next.label} um ${next.time}`) : '';
 
   const whyBox = h('div', { class: 'card why' });
-  const showWhy = () => {
-    whyBox.replaceChildren(
-      h2('Mein Warum'),
-      h('p', { class: 'why-text', onclick: editWhy }, s.why || 'Tippe hier, um dein Warum zu schreiben.'),
-      h('p', { class: 'soft small' }, 'Antippen zum Bearbeiten'),
-    );
-  };
+  const showWhy = () =>
+    whyBox.replaceChildren(h('p', { class: 'why-text', onclick: editWhy }, s.why || 'Tippe hier, um dein Warum zu schreiben.'));
   const editWhy = () => {
-    const f = field('', { value: s.why, multiline: true, rows: 5 });
+    const f = field('', { value: s.why, multiline: true, rows: 4 });
     whyBox.replaceChildren(
-      h2('Mein Warum'),
       f,
-      btn('Speichern', () => {
+      h('div', { class: 'row2' }, btn('Speichern', () => {
         update((x) => (x.settings.why = f.input.value.trim()));
         s.why = f.input.value.trim();
         showWhy();
-      }),
-      btn('Abbrechen', showWhy, 'ghost'),
+      }), btn('Abbrechen', showWhy, 'ghost')),
     );
   };
   showWhy();
 
-  const setupItems = [];
-  if (!st.pin) setupItems.push(['PIN festlegen', () => go('settings')]);
-  if (!st.push.enabled) setupItems.push(['Benachrichtigungen einrichten', () => go('settings')]);
-  if (!st.agent.apiKey) setupItems.push(['API-Key für das Wochengespräch eintragen', () => go('settings')]);
+  const todo = [!st.pin && 'PIN', !st.push.enabled && 'Benachrichtigungen', !st.agent.apiKey && 'API-Key'].filter(Boolean);
 
   return h(
     'div',
     {},
-    h('div', { class: 'date' }, longDate()),
-    h('h1', {}, 'Heute'),
+    h('div', { class: 'head' }, h('h1', {}, 'Heute'), h('span', { class: 'date' }, longDate())),
     whyBox,
-    st.morning[k]?.risk
-      ? h('div', { class: 'card warnbox' }, h2('Heute ist ein Risikotag'), p('Du bekommst am Nachmittag eine zusätzliche Erinnerung. Plane den Abend bewusst.', 'soft'))
-      : null,
     warningCard(),
     card(
-      h2('Status'),
-      p(total === 0 ? 'Sauber: noch keine Daten. Der erste Abend-Check-in startet die Übersicht.' : `Sauber an ${clean} von den letzten ${total} Tagen`),
+      p(total === 0 ? 'Noch keine Daten. Der erste Abend-Check-in startet die Übersicht.' : `Sauber an ${clean} von den letzten ${total} Tagen`),
       p(`Drang ausgehalten: ${urgesThisWeek(st)} mal diese Woche`),
+      st.morning[k]?.risk ? h('p', { class: 'warntext' }, 'Heute ist ein Risikotag.') : null,
     ),
-    card(h2('Nächster Check-in'), p(nextText, 'soft'), next ? btn('Jetzt machen', () => go(next.to), 'ghost') : null),
-    trackerCard(st, go),
     btn('Ich spüre gerade einen Drang', () => go('urge'), 'urge big'),
     h('div', { class: 'row2' }, btn(mDone ? 'Morgen ✓' : 'Morgen', () => go('morning'), 'ghost'), btn(eDone ? 'Abend ✓' : 'Abend', () => go('evening'), 'ghost')),
-    setupItems.length && !st.setupDismissed
-      ? card(
-          h2('Noch einzurichten'),
-          setupItems.map(([t, fn]) => h('button', { class: 'link', type: 'button', onclick: fn }, `› ${t}`)),
-          h('button', { class: 'link soft', type: 'button', onclick: () => update((x) => (x.setupDismissed = true)) }, 'Ausblenden'),
-        )
+    nextText ? p(nextText, 'soft small center') : null,
+    h(
+      'div',
+      { class: 'rowline' },
+      h('div', {}, h('b', {}, 'Bewusstseins-Tracker'), t.enabled ? h('div', { class: 'soft small' }, `alle ${t.intervalMin} Min., ${t.from} bis ${t.to}`) : null),
+      h('button', {
+        type: 'button',
+        class: 'switch' + (t.enabled ? ' on' : ''),
+        'aria-label': 'Bewusstseins-Tracker',
+        onclick: () => {
+          update((x) => (x.settings.tracker.enabled = !x.settings.tracker.enabled));
+          syncSoon();
+        },
+      }, h('span')),
+    ),
+    todo.length && !st.setupDismissed
+      ? h('button', { class: 'link small', type: 'button', onclick: () => go('settings') }, `Noch einzurichten: ${todo.join(', ')} ›`)
       : null,
-  );
-}
-
-function trackerCard(st, go) {
-  const t = st.settings.tracker;
-  return card(
-    h2('Bewusstseins-Tracker'),
-    p(t.enabled ? `An: alle ${t.intervalMin} Minuten von ${t.from} bis ${t.to} Uhr${t.maxPerDay > 0 ? `, höchstens ${t.maxPerDay} am Tag` : ''}.` : 'Aus. Wenn du ihn anschaltest, fragt dich dein Handy regelmäßig: Woran denkst du gerade?', 'soft'),
-    btn(t.enabled ? 'Ausschalten' : 'Einschalten', () => {
-      update((s) => (s.settings.tracker.enabled = !s.settings.tracker.enabled));
-      syncSoon();
-    }, 'ghost'),
-    h('button', { class: 'link', type: 'button', onclick: () => go('settings') }, '› Takt und Zeiten ändern'),
   );
 }
 
@@ -416,7 +395,6 @@ export function review({ go }) {
           ),
         ),
       ),
-      h('p', { class: 'soft small' }, 'Grün: Abend bestätigt ohne Rückfall. Rot: Rückfall. Grau: offen. +n: ausgehaltene Drangmomente.'),
     ),
     card(
       h2('Risikozeiten'),
@@ -496,7 +474,7 @@ export function agentView({ go, rerender }) {
               h('div', { class: 'row2' }, sendBtn, !thisWeek ? btn('Neues Wochengespräch', () => run('', true), 'ghost') : btn('Gespräch leeren', clear, 'ghost')),
             ]
           : null,
-      p('Der Agent ist ein Werkzeug zum Nachdenken und ersetzt keinen Menschen, keinen Arzt und keinen Therapeuten. Beim Senden gehen deine Daten der letzten 4 Wochen an Anthropic.', 'soft small'),
+      p('Ersetzt keinen Menschen oder Arzt. Daten der letzten 4 Wochen gehen beim Senden an Anthropic.', 'soft small'),
     );
     root.querySelector('.chat')?.lastElementChild?.scrollIntoView?.({ block: 'end' });
   };
@@ -662,40 +640,28 @@ export function settings({ go, rerender }) {
     'div',
     {},
     h('h1', {}, 'Einstellungen'),
-    card(h2('Sperre'), pinBox),
-    card(h2('Meine Texte'), F.why, F.morningText, F.urgeText, F.relapseText, F.alternatives),
-    card(h2('Uhrzeiten'), F.morningTime, F.planTime, F.eveningTime, F.riskTime, F.weeklyTime),
-    card(
-      h2('Texte der Benachrichtigungen'),
-      p('Eine pro Zeile. Sie wechseln täglich. Halte sie neutral, sie stehen auf dem Sperrbildschirm und liegen auf dem Server.', 'soft'),
-      F.morningPool,
-      F.planPool,
-      F.eveningPool,
-      F.riskPool,
-      F.weeklyPool,
-    ),
-    card(
-      h2('Bewusstseins-Tracker'),
-      p('Regelmäßige Nachricht, die dich zum Beobachten deiner Gedanken erinnert. Ein- und ausschalten kannst du ihn auf der Seite „Heute“. Er zählt nicht zu den 3 festen Nachrichten pro Tag.', 'soft'),
-      F.trInterval,
-      F.trFrom,
-      F.trTo,
-      F.trMax,
-      F.trText,
-    ),
-    card(h2('Push-Server'), F.pushUrl, F.pushToken, pushBox),
-    card(h2('Wochengespräch'), F.apiKey, F.model),
-    msg,
-    btn('Alles speichern', save),
-    card(
-      h2('Sicherung'),
-      p('Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig, vor allem vor dem Löschen von Browserdaten.', 'soft'),
-      btn('Sicherung herunterladen', () => {
+    sec('Sperre (PIN)', pinBox),
+    sec('Meine Texte', F.why, F.morningText, F.urgeText, F.relapseText, F.alternatives),
+    sec('Uhrzeiten', F.morningTime, F.planTime, F.eveningTime, F.riskTime, F.weeklyTime),
+    sec('Bewusstseins-Tracker', F.trInterval, F.trFrom, F.trTo, F.trMax, F.trText),
+    sec('Benachrichtigungstexte', p('Eine pro Zeile, neutral halten.', 'soft small'), F.morningPool, F.planPool, F.eveningPool, F.riskPool, F.weeklyPool),
+    sec('Push-Server', F.pushUrl, F.pushToken, pushBox),
+    sec('Wochengespräch (API-Key)', F.apiKey, F.model),
+    sec(
+      'Sicherung',
+      btn('Herunterladen', () => {
         const a = h('a', { href: URL.createObjectURL(new Blob([exportJSON()], { type: 'application/json' })), download: `kompass-sicherung-${dateKey()}.json` });
         a.click();
       }, 'ghost'),
-      btn('Sicherung laden', () => importInput.click(), 'ghost'),
+      btn('Laden', () => importInput.click(), 'ghost'),
       importInput,
     ),
+    msg,
+    btn('Alles speichern', save),
   );
+}
+
+/** Einklappbarer Abschnitt: hält die Einstellungen kurz. */
+function sec(title, ...kids) {
+  return h('details', { class: 'sec' }, h('summary', {}, title), h('div', { class: 'sec-body' }, ...kids));
 }
